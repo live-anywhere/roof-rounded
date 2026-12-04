@@ -1,0 +1,22 @@
+[project]
+name = "roofrounded"
+version = "1.0.0"
+description = "Reproducible build of the Roof Rounded variable font"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = "==3.12.*"
+dependencies = ["roofsans"]
+
+[tool.uv.sources]
+roofsans = { path = "roof-sans", editable = true }
+
+[project.scripts]
+roofrounded-build = "roofrounded.build:main"
+roofrounded-web = "roofrounded.web:main"
+
+[build-system]
+requires = ["uv_build==0.11.27"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

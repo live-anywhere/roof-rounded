@@ -1,0 +1,5 @@
+build/
+inputs/
+.venv/
+__pycache__/
+fonts/

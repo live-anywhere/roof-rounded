@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Roof Rounded</title>
+<meta name="description" content="Roof Rounded: Roof Sans의 모서리를 둥글게 다듬은 가변 폰트. 굵기 400-1000, 둥글기 0-100.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="web/roofrounded-dynamic-subset.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/live-anywhere/roof-sans@v1.3.0/dist/web/roofsans-dynamic-subset.css">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #fbfaf7;
+  --bg-soft: #f2f0ea;
+  --fg: #1d1c1a;
+  --muted: #69655d;
+  --line: #e0dcd2;
+  --accent: #b0502a;
+  --sharp: #ef8354;
+  /* The tester writes these; every sample that follows it reads them. */
+  --rond: 50;
+  --wght: 700;
+  --size: 96px;
+  --font: "Roof Rounded", system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #151412;
+    --bg-soft: #1f1e1b;
+    --fg: #ecebe6;
+    --muted: #a39e94;
+    --line: #36342f;
+    --accent: #f08a5d;
+    --sharp: #c95f33;
+  }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: 17px;
+  line-height: 1.65;
+  overflow-wrap: break-word;
+}
+a { color: var(--accent); text-underline-offset: 0.2em; }
+h1, h2, h3, p { margin: 0; }
+code, pre { font-family: var(--mono); font-size: 0.9em; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+
+.wrap {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+@media (min-width: 768px) { .wrap { padding-left: 32px; padding-right: 32px; } }
+
+.follow {
+  font-weight: var(--wght);
+  font-variation-settings: "ROND" var(--rond);
+}
+
+/* Header */
+.hero { padding-top: clamp(48px, 10vw, 120px); padding-bottom: clamp(48px, 8vw, 96px); }
+.eyebrow { color: var(--muted); font-size: 15px; }
+.hero h1 {
+  font-size: clamp(56px, 14vw, 176px);
+  line-height: 1;
+  margin: 16px 0 24px;
+}
+.lede { font-size: clamp(19px, 2.4vw, 24px); line-height: 1.5; max-width: 34em; }
+.facts {
+  display: flex; flex-wrap: wrap; gap: 8px 28px;
+  list-style: none; margin: 24px 0 0; padding: 0;
+  color: var(--muted); font-size: 15px;
+}
+.facts b { color: var(--fg); font-weight: 700; }
+.links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 32px; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 40px; padding: 0 18px;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: var(--bg); color: var(--fg);
+  font: inherit; font-size: 15px; font-weight: 600; line-height: 1;
+  text-decoration: none; cursor: pointer;
+}
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+
+/* Sections */
+section { border-top: 1px solid var(--line); padding: clamp(56px, 9vw, 112px) 0; }
+.sec-head { max-width: 40em; margin-bottom: clamp(28px, 4vw, 48px); }
+.sec-head h2 { font-size: clamp(26px, 3.4vw, 36px); font-weight: 800; line-height: 1.25; margin-bottom: 12px; }
+.sec-head p { color: var(--muted); }
+.sec-head p + p { margin-top: 8px; }
+
+/* Tester */
+.controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 20px 32px;
+  align-items: end;
+}
+.ctl { display: grid; gap: 4px; }
+.ctl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.ctl label { font-weight: 600; font-size: 15px; }
+.ctl label code { color: var(--muted); font-weight: 400; }
+.ctl output { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 15px; }
+input[type="range"] { width: 100%; margin: 6px 0; accent-color: var(--accent); }
+.presets { display: flex; flex-wrap: wrap; gap: 8px; }
+.presets .btn span { color: var(--muted); font-weight: 400; }
+.presets .btn[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+.presets .btn[aria-pressed="true"] span { color: inherit; }
+.sample {
+  margin-top: clamp(32px, 5vw, 56px);
+  padding: 8px 0;
+  min-height: 1.3em;
+  font-size: var(--size);
+  line-height: 1.2;
+  border-radius: 4px;
+}
+.sample:focus { outline: none; }
+.sample:focus-visible { outline: 2px dashed var(--line); outline-offset: 8px; }
+.hint { margin-top: 24px; color: var(--muted); font-size: 15px; max-width: 40em; }
+
+/* Comparison */
+.seg { display: flex; flex-wrap: wrap; gap: 8px; border: 0; margin: 0 0 32px; padding: 0; }
+.seg label { position: relative; }
+.seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.seg label:has(:checked) { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+.seg label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+.cmp { display: grid; gap: 32px; }
+.cmp-label { font-size: 14px; color: var(--muted); margin-bottom: 4px; }
+.cmp-text {
+  font-size: clamp(48px, 10vw, 128px);
+  line-height: 1.15;
+  font-weight: var(--wght);
+}
+.is-sans .cmp-text { font-family: "Roof Sans", var(--font); }
+.cmp[data-mode="overlay"] { gap: 0; }
+.cmp[data-mode="overlay"] > .cmp-row { grid-area: 1 / 1; }
+.cmp[data-mode="overlay"] .cmp-label { visibility: hidden; }
+.cmp[data-mode="overlay"] .is-sans .cmp-text { color: var(--sharp); }
+.cmp-legend { display: flex; align-items: center; gap: 10px; margin-top: 24px; color: var(--muted); font-size: 15px; }
+.cmp-legend::before { content: ""; flex: none; width: 14px; height: 14px; border-radius: 3px; background: var(--sharp); }
+.cmp[data-mode="stack"] ~ .cmp-legend { display: none; }
+
+/* Roundness steps */
+.steps { list-style: none; margin: 0; padding: 0; }
+.steps li {
+  display: grid;
+  grid-template-columns: 10rem 1fr;
+  align-items: baseline;
+  gap: 4px 24px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.steps li:last-child { border-bottom: 0; }
+.step-label { font-size: 15px; color: var(--muted); }
+.step-label code { color: var(--fg); }
+.step-sample {
+  font-size: clamp(44px, 9vw, 112px);
+  line-height: 1.2;
+  font-weight: var(--wght);
+  font-variation-settings: "ROND" var(--r);
+}
+@media (max-width: 600px) { .steps li { grid-template-columns: 1fr; } }
+
+/* Weight by roundness */
+.grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.grid th { font-size: 14px; font-weight: 600; color: var(--muted); text-align: left; padding: 8px 8px 8px 0; }
+.grid thead th:first-child { width: 6.5rem; }
+.grid td {
+  padding: 12px 8px 12px 0;
+  border-top: 1px solid var(--line);
+  font-size: clamp(26px, 6.4vw, 76px);
+  line-height: 1.2;
+  white-space: nowrap;
+  font-weight: var(--w);
+  font-variation-settings: "ROND" var(--r);
+}
+.grid tbody th { border-top: 1px solid var(--line); }
+@media (max-width: 600px) { .grid thead th:first-child { width: 4.5rem; } }
+
+/* Scripts */
+.scripts { display: grid; gap: 40px; }
+.script h3 { font-size: 14px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
+.script p { font-size: clamp(22px, 3vw, 32px); line-height: 1.5; max-width: 30em; }
+
+/* Usage */
+.usage h3 { font-size: 20px; font-weight: 700; margin: 48px 0 12px; }
+.usage h3:first-of-type { margin-top: 0; }
+.usage p { max-width: 40em; }
+.usage p + p { margin-top: 8px; }
+.code { margin: 16px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-soft); }
+.code-bar {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 6px 6px 6px 14px; border-bottom: 1px solid var(--line);
+  font-size: 13px; color: var(--muted);
+}
+.copy { display: inline-flex; align-items: center; gap: 8px; }
+.copy .btn { min-height: 32px; padding: 0 12px; font-size: 13px; }
+.code pre { margin: 0; padding: 14px; overflow-x: auto; line-height: 1.55; }
+.files { list-style: none; margin: 16px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.files li {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px;
+  padding: 12px 0; border-bottom: 1px solid var(--line);
+}
+.files .what { color: var(--muted); font-size: 15px; }
+.files .size { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 15px; white-space: nowrap; }
+.files .name { display: flex; flex-direction: column; min-width: 0; }
+
+/* Footer */
+footer { border-top: 1px solid var(--line); padding: 48px 0 64px; color: var(--muted); font-size: 15px; }
+footer p + p { margin-top: 10px; }
+footer .notice { font-size: 13px; line-height: 1.6; max-width: 60em; }
+footer nav { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 24px; }
+</style>
+</head>
+<body>
+
+<header class="wrap hero">
+  <p class="eyebrow">가변 폰트 · 버전 1.0.0</p>
+  <h1 class="follow">Roof Rounded</h1>
+  <p class="lede">Roof Sans의 모서리를 둥글게 다듬은 가변 폰트입니다. 둥글기는 0부터 100까지 원하는 만큼 고를 수 있습니다.</p>
+  <ul class="facts">
+    <li>글리프 <b>28,400</b>개, Roof Sans 1.3.0과 같음</li>
+    <li>굵기 <b>400-1000</b></li>
+    <li>둥글기 <b>0-100</b>, 기본 50</li>
+  </ul>
+  <nav class="links" aria-label="바로 가기">
+    <a class="btn primary" href="https://github.com/live-anywhere/roof-sans/releases/tag/rounded-v1.0.0">내려받기</a>
+    <a class="btn" href="https://github.com/live-anywhere/roof-rounded">GitHub</a>
+    <a class="btn" href="https://live-anywhere.github.io/roof-sans/">Roof Sans 페이지</a>
+  </nav>
+</header>
+
+<main>
+<section aria-labelledby="h-tester">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="h-tester">직접 써 보기</h2>
+      <p>둥글기와 굵기를 바꾸면 이 페이지의 다른 예시도 함께 바뀝니다. 이름 있는 둥글기 세 가지는 버튼으로 고를 수 있습니다.</p>
+    </div>
+    <div class="controls">
+      <div class="ctl">
+        <div class="ctl-head"><label for="c-rond">둥글기 <code>ROND</code></label><output for="c-rond"></output></div>
+        <input type="range" id="c-rond" min="0" max="100" step="1" value="50" data-var="--rond">
+      </div>
+      <div class="ctl">
+        <div class="ctl-head"><label for="c-wght">굵기 <code>wght</code></label><output for="c-wght"></output></div>
+        <input type="range" id="c-wght" min="400" max="1000" step="1" value="700" data-var="--wght">
+      </div>
+      <div class="ctl">
+        <div class="ctl-head"><label for="c-size">크기</label><output for="c-size"></output></div>
+        <input type="range" id="c-size" min="24" max="200" step="1" value="96" data-var="--size" data-unit="px">
+      </div>
+      <div class="presets" role="group" aria-label="이름 있는 둥글기">
+        <button class="btn" type="button" data-rond="0" aria-pressed="false">Sharp <span>0</span></button>
+        <button class="btn" type="button" data-rond="50" aria-pressed="true">Friendly <span>50</span></button>
+        <button class="btn" type="button" data-rond="100" aria-pressed="false">Round <span>100</span></button>
+      </div>
+    </div>
+    <div id="sample" class="sample follow" contenteditable="true" role="textbox" aria-multiline="true" aria-label="예시 문장, 직접 고칠 수 있음" spellcheck="false">모서리를 둥글게 깎아도 글자 폭은 그대로입니다. Softer corners, same rhythm.</div>
+    <p class="hint">문장을 지우고 원하는 글을 입력해 보세요. 입력한 글은 이 브라우저 밖으로 보내지 않습니다.</p>
+  </div>
+</section>
+
+<section aria-labelledby="h-cmp">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="h-cmp">Roof Sans와 비교</h2>
+      <p>가로쓰기에서는 글자 폭과 커닝, OpenType 기능이 모두 같고 윤곽선만 다릅니다.</p>
+      <p>그래서 두 폰트를 겹치면 글자가 같은 자리에 놓입니다. 굵기와 둥글기는 위의 슬라이더를 따릅니다.</p>
+    </div>
+    <fieldset class="seg">
+      <legend class="sr-only">보기 방식</legend>
+      <label class="btn"><input type="radio" name="cmp-mode" value="stack" checked>위아래로</label>
+      <label class="btn"><input type="radio" name="cmp-mode" value="overlay">겹쳐서</label>
+    </fieldset>
+    <div class="cmp" id="cmp" data-mode="stack">
+      <div class="cmp-row is-sans">
+        <p class="cmp-label">Roof Sans</p>
+        <p class="cmp-text">깎은 모서리 Roof 47</p>
+      </div>
+      <div class="cmp-row is-rounded">
+        <p class="cmp-label">Roof Rounded</p>
+        <p class="cmp-text follow">깎은 모서리 Roof 47</p>
+      </div>
+    </div>
+    <p class="cmp-legend">색으로 보이는 부분이 Roof Rounded에서 둥글게 깎여 나간 Roof Sans의 모서리입니다.</p>
+  </div>
+</section>
+
+<section aria-labelledby="h-steps">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="h-steps">둥글기 단계</h2>
+      <p>같은 글자를 둥글기 0부터 100까지 25씩 올려 그렸습니다. 0은 Roof Sans의 각진 모양이고, 50이 기본값입니다. 굵기는 위의 슬라이더를 따릅니다.</p>
+    </div>
+    <ol class="steps">
+      <li style="--r: 0"><span class="step-label"><code>ROND 0</code> Sharp</span><span class="step-sample">닫힘 Rg 永</span></li>
+      <li style="--r: 25"><span class="step-label"><code>ROND 25</code></span><span class="step-sample">닫힘 Rg 永</span></li>
+      <li style="--r: 50"><span class="step-label"><code>ROND 50</code> Friendly</span><span class="step-sample">닫힘 Rg 永</span></li>
+      <li style="--r: 75"><span class="step-label"><code>ROND 75</code></span><span class="step-sample">닫힘 Rg 永</span></li>
+      <li style="--r: 100"><span class="step-label"><code>ROND 100</code> Round</span><span class="step-sample">닫힘 Rg 永</span></li>
+    </ol>
+  </div>
+</section>
+
+<section aria-labelledby="h-grid">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="h-grid">굵기와 둥글기</h2>
+      <p>두 축은 서로 독립적이어서 어느 굵기에서든 둥글기를 따로 정할 수 있습니다. 가로는 굵기 400, 700, 1000이고 세로는 둥글기 0, 50, 100입니다.</p>
+    </div>
+    <table class="grid">
+      <caption class="sr-only">굵기와 둥글기에 따른 글자 모양</caption>
+      <thead>
+        <tr><th scope="col"><span class="sr-only">둥글기</span></th><th scope="col">굵기 400</th><th scope="col">굵기 700</th><th scope="col">굵기 1000</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">둥글기 0</th><td style="--w: 400; --r: 0">닫 Rg</td><td style="--w: 700; --r: 0">닫 Rg</td><td style="--w: 1000; --r: 0">닫 Rg</td></tr>
+        <tr><th scope="row">둥글기 50</th><td style="--w: 400; --r: 50">닫 Rg</td><td style="--w: 700; --r: 50">닫 Rg</td><td style="--w: 1000; --r: 50">닫 Rg</td></tr>
+        <tr><th scope="row">둥글기 100</th><td style="--w: 400; --r: 100">닫 Rg</td><td style="--w: 700; --r: 100">닫 Rg</td><td style="--w: 1000; --r: 100">닫 Rg</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section aria-labelledby="h-scripts">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="h-scripts">여러 문자</h2>
+      <p>한국어, 영어, 일본어, 중국어 간체, 숫자와 기호를 같은 굵기와 둥글기로 그렸습니다. 둘 다 위의 슬라이더를 따릅니다.</p>
+    </div>
+    <div class="scripts">
+      <div class="script">
+        <h3>한국어</h3>
+        <p class="follow" lang="ko">둥근 모서리는 같은 문장을 조금 더 부드럽게 전합니다. 둥글기를 바꿔도 글자 폭이 그대로라서 줄바꿈이 달라지지 않습니다.</p>
+      </div>
+      <div class="script">
+        <h3>English</h3>
+        <p class="follow" lang="en">Rounded corners carry the same sentence a little more softly. Roundness never changes a width, so lines break in the same places.</p>
+      </div>
+      <div class="script">
+        <h3 lang="ja">日本語</h3>
+        <p class="follow" lang="ja">角の丸い文字は、同じ文章を少しやわらかく伝えます。丸みを変えても字幅は変わらないので、改行の位置もそのままです。</p>
+      </div>
+      <div class="script">
+        <h3 lang="zh-CN">简体中文</h3>
+        <p class="follow" lang="zh-CN">圆角让同一句话读起来更柔和。改变圆度不会改变字宽，所以换行的位置保持不变。</p>
+      </div>
+      <div class="script">
+        <h3>숫자와 기호</h3>
+        <p class="follow">0123456789 ₩12,800 4.7% (A+B)×2 ≥ 100 08:30-17:45 @#&amp;?!</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="h-usage">
+  <div class="wrap usage">
+    <div class="sec-head">
+      <h2 id="h-usage">쓰는 법</h2>
+      <p>웹에서는 스타일시트 하나를 연결하고, 앱에서는 TTF 파일 하나를 넣습니다. 두 방법 모두 굵기와 둥글기를 자유롭게 정할 수 있습니다.</p>
+    </div>
+
+    <h3>웹</h3>
+    <p>아래 스타일시트를 연결합니다. 글자들은 245개 파일로 나뉘어 있고, 브라우저는 페이지에 쓰인 글자가 든 파일만 받습니다.</p>
+    <div class="code">
+      <div class="code-bar"><span>HTML</span><span class="copy"><button class="btn" type="button" data-copy="code-html" aria-label="HTML 복사">복사</button><span class="tip" role="status"></span></span></div>
+      <pre><code id="code-html">&lt;link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/live-anywhere/roof-rounded@v1.0.0/dist/web/roofrounded-dynamic-subset.css"&gt;</code></pre>
+    </div>
+    <p>굵기는 <code>font-weight</code>로, 둥글기는 <code>font-variation-settings</code>로 정합니다. 둥글기를 정하지 않으면 기본값 50으로 그립니다.</p>
+    <div class="code">
+      <div class="code-bar"><span>CSS</span><span class="copy"><button class="btn" type="button" data-copy="code-css" aria-label="CSS 복사">복사</button><span class="tip" role="status"></span></span></div>
+      <pre><code id="code-css">body { font-family: 'Roof Rounded', sans-serif; }
+.rounder {
+  font-weight: 700;
+  font-variation-settings: "ROND" 80;
+}</code></pre>
+    </div>
+    <p>파일 하나(WOFF2, 13.9 MB)로 받으려면 같은 폴더의 <code>roofrounded.css</code>를 연결합니다.</p>
+
+    <h3>Flutter</h3>
+    <p>릴리즈에서 <code>RoofRoundedVariable.ttf</code>를 받아 앱에 넣고, <code>pubspec.yaml</code>에 파일 하나만 등록합니다.</p>
+    <div class="code">
+      <div class="code-bar"><span>pubspec.yaml</span><span class="copy"><button class="btn" type="button" data-copy="code-yaml" aria-label="pubspec.yaml 복사">복사</button><span class="tip" role="status"></span></span></div>
+      <pre><code id="code-yaml">flutter:
+  fonts:
+    - family: Roof Rounded
+      fonts:
+        - asset: assets/fonts/RoofRoundedVariable.ttf</code></pre>
+    </div>
+    <div class="code">
+      <div class="code-bar"><span>Dart</span><span class="copy"><button class="btn" type="button" data-copy="code-dart" aria-label="Dart 복사">복사</button><span class="tip" role="status"></span></span></div>
+      <pre><code id="code-dart">import 'dart:ui' show FontVariation;
+import 'package:flutter/painting.dart';
+
+const style = TextStyle(
+  fontFamily: 'Roof Rounded',
+  fontVariations: [FontVariation('wght', 700), FontVariation('ROND', 80)],
+);</code></pre>
+    </div>
+
+    <h3>릴리즈 파일</h3>
+    <p><a href="https://github.com/live-anywhere/roof-sans/releases/tag/rounded-v1.0.0">1.0.0 릴리즈</a>에서 받을 수 있습니다.</p>
+    <ul class="files">
+      <li><span class="name"><code>RoofRoundedVariable.ttf</code><span class="what">앱과 데스크톱용 가변 폰트</span></span><span class="size">50.4 MB</span></li>
+      <li><span class="name"><code>RoofRoundedVariable.woff2</code><span class="what">웹용 파일 하나</span></span><span class="size">13.9 MB</span></li>
+      <li><span class="name"><code>roof-rounded-web-1.0.0.zip</code><span class="what">웹 배포 파일 전체: 스타일시트 두 개와 나뉜 파일 245개</span></span><span class="size">32.1 MB</span></li>
+      <li><span class="name"><code>OFL.txt</code><span class="what">폰트 라이선스</span></span><span class="size">5.4 KB</span></li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>폰트는 <a href="https://github.com/live-anywhere/roof-rounded/blob/main/OFL.txt">SIL Open Font License 1.1</a>로 배포하며, 바탕이 된 Roof Sans의 저작권과 상표 고지를 그대로 따릅니다. 빌드 코드와 테스트는 <a href="https://github.com/live-anywhere/roof-rounded/blob/main/LICENSE">MIT 라이선스</a>입니다.</p>
+    <p class="notice" lang="en">Copyright © 2024 Wanted Lab, Inc. Copyright 2024 The Wanted Sans Project Authors (https://github.com/wanteddev/wanted-sans) Copyright © 2023 Kil Hyung-jin Copyright (c) 2021, Kil Hyung-jin (https://github.com/orioncactus/pretendard) Copyright 2014-2021 Adobe (http://www.adobe.com/) Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter) Copyright 2021 The M+ FONTS Project Authors (https://github.com/coz-m/MPLUS_FONTS) Copyright 2014-2025 Adobe (http://www.adobe.com/) Copyright 2026 LiveAnywhere Inc. (https://github.com/live-anywhere/roof-sans)</p>
+    <p class="notice" lang="en">Wanted Sans Variable is a trademark of Wanted Lab, Inc. Wanted Logo is a trademark of Wanted Lab, Inc. Source is a trademark of Adobe in the United States and/or other countries. Pretendard is a trademark of Kil Hyung-jin. Inter UI and Inter is a trademark of rsms.</p>
+    <nav aria-label="문서">
+      <a href="https://github.com/live-anywhere/roof-rounded/blob/main/docs/ROOF_ROUNDED_DESIGN.md">설계 문서</a>
+      <a href="https://github.com/live-anywhere/roof-rounded/blob/main/docs/ROOF_ROUNDED_BUILD_NOTES.md">빌드 노트</a>
+      <a href="https://github.com/live-anywhere/roof-rounded">GitHub</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+const root = document.documentElement;
+const rond = document.getElementById('c-rond');
+const presets = document.querySelectorAll('[data-rond]');
+
+if (matchMedia('(max-width: 640px)').matches) document.getElementById('c-size').value = 48;
+
+for (const input of document.querySelectorAll('.ctl input')) {
+  const output = document.querySelector(`output[for="${input.id}"]`);
+  const unit = input.dataset.unit || '';
+  const sync = () => {
+    root.style.setProperty(input.dataset.var, input.value + unit);
+    output.value = input.value + unit;
+    if (unit) input.setAttribute('aria-valuetext', input.value + unit);
+    if (input === rond) for (const b of presets) b.setAttribute('aria-pressed', String(b.dataset.rond === input.value));
+  };
+  input.addEventListener('input', sync);
+  sync();
+}
+
+for (const b of presets) {
+  b.addEventListener('click', () => {
+    rond.value = b.dataset.rond;
+    rond.dispatchEvent(new Event('input'));
+  });
+}
+
+// Plain text only where supported; older engines throw on the value.
+try { document.getElementById('sample').contentEditable = 'plaintext-only'; } catch {}
+
+const cmp = document.getElementById('cmp');
+for (const radio of document.querySelectorAll('input[name="cmp-mode"]')) {
+  radio.addEventListener('change', () => { cmp.dataset.mode = radio.value; });
+}
+
+const timers = new WeakMap();
+document.addEventListener('click', async (event) => {
+  const button = event.target.closest('button[data-copy]');
+  if (!button) return;
+  const tip = button.nextElementSibling;
+  let message = '복사했습니다';
+  try {
+    await navigator.clipboard.writeText(document.getElementById(button.dataset.copy).innerText.trim());
+  } catch {
+    message = '복사하지 못했습니다';
+  }
+  clearTimeout(timers.get(button));
+  tip.textContent = message;
+  timers.set(button, setTimeout(() => { tip.textContent = ''; }, 2000));
+});
+</script>
+</body>
+</html>

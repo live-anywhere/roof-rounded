@@ -26,7 +26,8 @@ ROOF_ROUNDED=fonts/RoofRoundedVariable.ttf uv run pytest
 - The font build is deterministic. Keep the dependency versions locked, the timestamp fixed and the point and glyph order reproducible. Record the SHA-256 when a font changes. Document a dependency or design change in the build notes with its reason and measurements.
 - Keep the source font's notices (name IDs 0, 7, 13 and 14). The build copies the `OFL.txt` next to the Roof Sans input, and the web build copies that file again. The root copy must have the same bytes. Font files are OFL 1.1 and code is MIT.
 - Roof Rounded must shape like Roof Sans. Preserve its glyph order, cmap, horizontal advances, OpenType behavior and overlap flags. Keep the sharp outlines at `ROND` 0 within the design's tolerance. The design records the limits for vertical origins and interpolated outlines.
-- There is no `dev` branch or CI in this repository. Merge work branches into `main` after the full tests pass locally.
+- `site/index.html` states facts about the font: version, glyph count, axis ranges, release file names and sizes, the subset count, the copyright and trademark notices and the Roof Sans version it is compared with. Update them with every font change or release.
+- There is no `dev` branch or test CI in this repository. The only workflow publishes the specimen page from `main`. Merge work branches into `main` after the full tests pass locally.
 
 ## Tests
 

@@ -2,6 +2,14 @@
 
 Roof Rounded gives [Roof Sans](https://github.com/live-anywhere/roof-sans) rounded corners. One variable font holds both axes. Weight (`wght`) runs from 400 to 1000. Roundness (`ROND`) runs from 0 (Roof Sans's sharp outlines) through 50 (the default) to 100 (the roundest). Horizontal text keeps Roof Sans's glyphs, spacing, kerning and OpenType features. In vertical text, rounding can move a glyph's vertical origin by a few units. See the [design](docs/ROOF_ROUNDED_DESIGN.md) and [build notes](docs/ROOF_ROUNDED_BUILD_NOTES.md).
 
+## Specimen page
+
+`site/index.html` is the public specimen page: a roundness and weight tester, a comparison with Roof Sans and the usage notes. GitHub Pages publishes it from `main` at <https://live-anywhere.github.io/roof-rounded/> once Pages is enabled for the repository. The Pages workflow copies `dist/web/` next to the page as `web/`, so the page loads this repository's own web build. Preview it locally the same way:
+
+```sh
+rm -rf build/site && mkdir -p build/site && cp -R site/. build/site/ && cp -R dist/web build/site/web && uv run python -m http.server 8766 --bind 0.0.0.0 -d build/site
+```
+
 ## Build and test
 
 Clone with the pinned Roof Sans submodule, then run the commands from the repository root. An existing clone can populate the submodule with `git submodule update --init`.

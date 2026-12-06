@@ -22,7 +22,7 @@ uv run roofrounded-build
 uv run roofrounded-web
 ```
 
-The font build reads `roof-sans/fonts/RoofSansVariable.ttf` and its adjacent license. It writes `fonts/RoofRoundedVariable.ttf` and `fonts/OFL.txt` in about 20 minutes. The web build downloads and verifies the slicing inputs, then writes the full WOFF2, 245 WOFF2 subsets, two stylesheets and the license to `dist/web/` in about 80 seconds.
+The font build reads `roof-sans/fonts/RoofSansVariable.ttf` and its adjacent license. It writes `fonts/RoofRoundedVariable.ttf` and `fonts/OFL.txt` in about 50 minutes. The web build downloads and verifies the slicing inputs, then writes the full WOFF2, 245 WOFF2 subsets, two stylesheets and the license to `dist/web/` in about 80 seconds.
 
 ```sh
 uv run pytest -m "not acceptance"
@@ -34,7 +34,7 @@ The first command runs the corner unit tests. The second runs the full suite, in
 ## Web usage
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/live-anywhere/roof-rounded@v1.0.0/dist/web/roofrounded-dynamic-subset.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/live-anywhere/roof-rounded@v1.1.0/dist/web/roofrounded-dynamic-subset.css">
 ```
 
 ```css
@@ -45,11 +45,11 @@ body { font-family: 'Roof Rounded', sans-serif; }
 }
 ```
 
-The browser uses each subset's `unicode-range` to download just the subsets needed for the page. Both axes work in every subset. Set the HTML `lang` attribute for language-specific glyph forms. To load one WOFF2 (13.9 MB) and shape across subset boundaries, use `roofrounded.css` from the same directory. The [web distribution notes](https://github.com/live-anywhere/roof-sans/blob/main/docs/ROOF_SANS_WEB_DISTRIBUTION.md) describe the split and its shaping limits.
+The browser uses each subset's `unicode-range` to download just the subsets needed for the page. Both axes work in every subset. Set the HTML `lang` attribute for language-specific glyph forms. To load one WOFF2 (17.4 MB) and shape across subset boundaries, use `roofrounded.css` from the same directory. The [web distribution notes](https://github.com/live-anywhere/roof-sans/blob/main/docs/ROOF_SANS_WEB_DISTRIBUTION.md) describe the split and its shaping limits.
 
 ## Flutter usage
 
-Download `RoofRoundedVariable.ttf` from the [1.0.0 release](https://github.com/live-anywhere/roof-sans/releases/tag/rounded-v1.0.0) or build it locally. Register the single asset in your app's `pubspec.yaml`.
+Download `RoofRoundedVariable.ttf` from the [1.1.0 release](https://github.com/live-anywhere/roof-rounded/releases/tag/v1.1.0) or build it locally. Register the single asset in your app's `pubspec.yaml`.
 
 ```yaml
 flutter:
@@ -88,7 +88,7 @@ Roof Sans supplies the source font, license and shared build code. A new source 
 
 ## Release
 
-The 50.4 MB TTF ships as a release asset. The repository excludes `fonts/` so jsDelivr can serve the tagged tree within its 50 MB repository limit and 20 MB limit per file. The 1.0.0 assets stay on roof-sans's [rounded-v1.0.0 release](https://github.com/live-anywhere/roof-sans/releases/tag/rounded-v1.0.0). Publish later releases here.
+The 62.6 MB TTF ships as a release asset. The repository excludes `fonts/` so jsDelivr can serve the tagged tree within its 50 MB repository limit and 20 MB limit per file. The 1.0.0 assets stay on roof-sans's [rounded-v1.0.0 release](https://github.com/live-anywhere/roof-sans/releases/tag/rounded-v1.0.0). Publish later releases here.
 
 1. Set the package and font versions for X.Y.Z and update the lockfile. Rebuild the TTF and web files from the committed submodule pin with the commands above. Run the full tests.
 2. Commit the rebuilt `dist/web/` and the release changes. Tag that commit `vX.Y.Z` and push the commit and tag.

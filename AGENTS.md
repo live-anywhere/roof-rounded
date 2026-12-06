@@ -15,7 +15,7 @@ uv run pytest -m "not acceptance"
 ROOF_ROUNDED=fonts/RoofRoundedVariable.ttf uv run pytest
 ```
 
-`--roof` and `--out` select the input and output TTF for the font build. The web build accepts `--font`, `--out` and `--jobs`. It reads verified slicing inputs under `inputs/`. The font build takes about 20 minutes and the web build about 80 seconds.
+`--roof` and `--out` select the input and output TTF for the font build. The web build accepts `--font`, `--out` and `--jobs`. It reads verified slicing inputs under `inputs/`. The font build takes about 50 minutes and the web build about 80 seconds.
 
 ## Rules
 

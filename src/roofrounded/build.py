@@ -16,8 +16,8 @@ from roofrounded import corners
 DEFAULT_ROOF = Path("roof-sans/fonts/RoofSansVariable.ttf")
 # Its own folder with its own OFL.txt, so it ships apart from Roof Sans.
 DEFAULT_OUT = Path("fonts/RoofRoundedVariable.ttf")
-VERSION = "1.000"
-TIMESTAMP = timestampFromString("Wed Dec 02 00:00:00 2026")
+VERSION = "1.100"
+TIMESTAMP = timestampFromString("Sun Dec 06 00:00:00 2026")
 # Allo's ROND axis: its default and its STAT labels; flag 2 makes the default one elidable.
 ROND_DEFAULT = 50.0
 ROND_LABELS = ((0.0, "Sharp", 0), (50.0, "Friendly", 2), (100.0, "Round", 0))

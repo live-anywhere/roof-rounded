@@ -5,7 +5,7 @@ import math
 from fontTools.ttLib.tables._g_l_y_f import flagOverlapSimple
 
 from roofsans.outline import Outline, combine
-from roofrounded.corners import _quad, find_corners, round_corners, round_masters
+from roofrounded.corners import MIN_CUT, _quad, find_corners, gvar_tuples, pick_corners, round_corners, round_masters
 
 PHANTOMS = [(0, 0), (500, 0), (0, 0), (0, 0)]
 
@@ -21,7 +21,7 @@ def box(x0, y0, x1, y1, clockwise=True, overlap=False):
 
 
 def test_convex_corners_of_an_outer_contour_are_found():
-    assert find_corners(box(0, 0, 100, 300)) == [0, 1, 2, 3]
+    assert list(find_corners(box(0, 0, 100, 300))) == [0, 1, 2, 3]
 
 
 def two(a: Outline, b: Outline) -> Outline:
@@ -30,11 +30,11 @@ def two(a: Outline, b: Outline) -> Outline:
 
 def test_corners_of_a_counter_stay_sharp():
     # A counter runs counter-clockwise, so its corners turn left: inner corners of the ink.
-    assert find_corners(two(box(0, 0, 300, 300), box(100, 100, 200, 200, clockwise=False))) == [0, 1, 2, 3]
+    assert list(find_corners(two(box(0, 0, 300, 300), box(100, 100, 200, 200, clockwise=False)))) == [0, 1, 2, 3]
 
 
 def test_a_glyph_drawn_the_other_way_round_is_read_that_way():
-    assert find_corners(box(0, 0, 100, 300, clockwise=False)) == [0, 1, 2, 3]
+    assert list(find_corners(box(0, 0, 100, 300, clockwise=False))) == [0, 1, 2, 3]
 
 
 def test_corners_at_a_flush_join_stay_sharp():
@@ -42,7 +42,7 @@ def test_corners_at_a_flush_join_stay_sharp():
     # corners or the bar's bottom-left corner would notch the straight left edge.
     stem, bar = box(0, 0, 100, 300), box(0, 300, 400, 400)
     # stem: (0,0) (0,300) (100,300) (100,0); bar: (0,300) (0,400) (400,400) (400,300)
-    assert find_corners(two(stem, bar)) == [0, 3, 5, 6, 7]
+    assert list(find_corners(two(stem, bar))) == [0, 3, 5, 6, 7]
 
 
 def test_gentle_turns_are_not_corners():
@@ -72,21 +72,26 @@ def test_overlap_flag_stays_on_the_first_point():
     assert not any(f & flagOverlapSimple for f in o.flags[1:])
 
 
-def test_corners_whose_cut_would_reach_another_stroke_stay_sharp():
+def test_a_cut_that_would_reach_another_stroke_stops_short_of_it():
     # A bar touches the stem's right side 20 units below its corner (100, 300); a cut of
-    # 60 units along that side would separate them.
+    # 60 units along that side would separate them, so the corner is cut by less than 20.
     stem, bar = box(0, 0, 100, 300), box(100, 250, 200, 280)
-    assert 2 in find_corners(two(stem, bar))
-    assert 2 not in find_corners(two(stem, bar), reach=60)
-    assert 1 in find_corners(two(stem, bar), reach=60)
+    assert find_corners(two(stem, bar))[2] == 0.0
+    cuts = find_corners(two(stem, bar), reach=60)
+    assert cuts[1] == 60 and 19 < cuts[2] < 20
+    # The cut ends above the bar, so the side it touches stays straight.
+    pts = round_corners(two(stem, bar), [2], 60, cuts).points
+    assert pts[4][0] == 100 and 280 < pts[4][1] < 281
 
 
 def test_the_probes_reach_only_as_far_as_the_cut():
     # The left end of a crossbar, as in f: the stem crosses the bar 60 units along its top
     # edge, but the 40-unit end caps the cut at 18 units along both edges.
     bar, stem = box(0, 200, 300, 240), box(60, 0, 100, 400)
-    assert 1 in find_corners(two(bar, stem), reach=100)
-    assert 1 not in find_corners(two(box(0, 200, 300, 400), stem), reach=100)
+    assert find_corners(two(bar, stem), reach=100)[1] == 100
+    # Cut by up to 90, a taller bar would uncover the stem's corner; the cut stops where the
+    # corner sticks out of the curve by POKE.
+    assert 60 < find_corners(two(box(0, 200, 300, 400), stem), reach=100)[1] < 72
 
 
 def test_a_curved_edge_is_cut_along_the_curve():
@@ -123,41 +128,42 @@ def test_equal_masters_stay_equal():
     assert out[0.0].points[:3] == [(10, 0), (0, 0), (0, 10)]
 
 
-def test_corners_whose_cut_would_uncover_another_stroke_stay_sharp():
+def test_a_cut_that_would_uncover_another_stroke_stops_short():
     # A bar overlaps the top of a stem from x = 50 on, as the legs overlap at the apex of A.
     # Cutting the stem's top-left corner (0, 300) by up to 90 units would leave the bar's own
-    # corner (50, 300) sticking out above the curve.
+    # corner (50, 300) sticking out above the curve, so that corner takes a shorter cut.
     stem, bar = box(0, 0, 200, 300), box(50, 200, 400, 300)
     assert 1 in find_corners(two(stem, bar))
-    corners = find_corners(two(stem, bar), reach=100)
-    assert 1 not in corners
-    assert 0 in corners and 6 in corners
+    cuts = find_corners(two(stem, bar), reach=100)
+    assert 50 < cuts[1] < 60
+    assert cuts[0] == cuts[6] == 100
 
 
 def test_a_stroke_flush_with_the_edge_just_short_of_the_cut_end_lets_the_corner_round():
     # The stem of ㄷ stands on the bottom bar, flush with its left edge, 54 units above the
     # bar's bottom-left corner; the largest cut there is 58.5 units (45% of the bar's height).
-    # The stem's corner sticks out of the new curve by 0.09 units, so the corner is rounded.
+    # The stem's corner sticks out of the new curve by 0.09 units, so the corner takes it all.
     bar, stem = box(0, 0, 400, 130), box(0, 54, 150, 600)
-    assert 0 in find_corners(two(bar, stem), reach=100)
-    # A stem that ends 30 units above the corner would stick out by 4.4 units.
-    assert 0 not in find_corners(two(bar, box(0, 30, 150, 600)), reach=100)
+    assert find_corners(two(bar, stem), reach=100)[0] == 100
+    # A stem that ends 30 units above the corner would stick out by 4.4 units: a shorter cut.
+    assert 30 < find_corners(two(bar, box(0, 30, 150, 600)), reach=100)[0] < 40
 
 
-def test_ink_inside_a_curved_edge_that_the_cut_removes_keeps_the_corner_sharp():
+def test_ink_inside_a_curved_edge_that_the_cut_removes_shortens_the_cut():
     # The edge out of the corner (0, 0) curves through (0, 100) to (100, 200); a cut of 90 ends
     # on the curve at (19.3, 87.9), not on its tangent at (0, 90). The small stroke lies in the
-    # part that cut removes, so rounding would leave it sticking out (or loose).
+    # part that cut removes, so rounding that far would leave it sticking out (or loose).
     bar = Outline([(0, 0), (0, 100), (100, 200), (200, 200), (200, 0)] + PHANTOMS, [4], [1, 0, 1, 1, 1])
-    assert 0 not in find_corners(combine([bar, box(10, 50, 50, 57)], PHANTOMS), reach=90)
-    assert 0 in find_corners(combine([bar, box(150, 50, 190, 57)], PHANTOMS), reach=90)
+    assert 60 < find_corners(combine([bar, box(10, 50, 50, 57)], PHANTOMS), reach=90)[0] < 75
+    assert find_corners(combine([bar, box(150, 50, 190, 57)], PHANTOMS), reach=90)[0] == 90
 
 
 def test_a_stroke_just_outside_the_corner_keeps_it_sharp():
     # The end face of the other stroke passes 1.8 units outside the corner (0, 0), between the
-    # probe lines along the edges; rounding would leave it 33 units away.
+    # probe lines along the edges; rounding would leave it 33 units away. Any cut it allows is
+    # shorter than MIN_CUT, which pick_corners does not round.
     other = Outline([(-3, 0), (1, -3), (-11, -19), (-15, -16)] + PHANTOMS, [3], [1] * 4)
-    assert 0 not in find_corners(combine([box(0, 0, 200, 200), other], PHANTOMS), reach=90)
+    assert find_corners(combine([box(0, 0, 200, 200), other], PHANTOMS), reach=90).get(0, 0.0) < MIN_CUT
 
 
 def test_a_contour_that_doubles_back_is_read_without_error():
@@ -177,3 +183,72 @@ def test_ink_straight_past_the_corner_on_an_edge_line_is_read_as_outside():
     # its bottom edge, and runs down and away; it is far from the cut, so the corner rounds.
     other = Outline([(762, 212), (854, -88), (700, -100), (650, 150)] + PHANTOMS, [3], [1] * 4)
     assert 0 in find_corners(combine([box(812, 212, 1604, 494), other], PHANTOMS), reach=180)
+
+
+def test_a_corner_that_runs_into_a_stroke_at_one_master_fades_to_sharp_there():
+    # A bar on the stem's right side rises from 100 units below its top-right corner to flush
+    # with its top, where the corner is hidden. The cut shrinks to nothing at that master and,
+    # interpolated in between, always stops short of the bar.
+    stem = box(0, 0, 100, 300)
+    masters = {0.0: two(stem, box(100, 100, 200, 200)), 1.0: two(stem, box(100, 200, 200, 300))}
+    corners, caps, breaks = pick_corners(masters, lambda t: 60)
+    assert 2 in corners and not breaks
+    assert caps[0.0][2] == 60 and caps[1.0][2] == 0.0
+
+
+def test_a_master_before_a_corner_meets_a_stroke_lets_it_round_on_the_far_side():
+    # A bar slides left over the stem's top-right corner (100, 300) and covers it from about
+    # three quarters of the way on. With only the two masters the cut cannot shrink to nothing
+    # in time, so the corner stays sharp; a master at the last weight checked before the bar
+    # arrives (u = 18/24) lets it keep its whole cut at the first master.
+    stem = box(0, 0, 100, 300)
+    masters = {0.0: two(stem, box(300, 250, 500, 350)), 1.0: two(stem, box(50, 250, 250, 350))}
+    corners, caps, breaks = pick_corners(masters, lambda t: 60)
+    assert 2 not in corners and breaks == [0.75]
+    masters[0.75] = two(stem, box(112.5, 250, 312.5, 350))
+    corners, caps, breaks = pick_corners(masters, lambda t: 60)
+    assert 2 in corners
+    assert caps[0.0][2] == 60 and caps[0.75][2] == caps[1.0][2] == 0.0
+
+
+def test_each_corner_that_meets_a_stroke_gets_its_own_master():
+    # Two bars slide left over the top-right corners of two stems, one arriving about a third of
+    # the way and one about four fifths. Each corner gets a master at the last weight checked
+    # before its own bar arrives, so the later one keeps its cut past the earlier meeting.
+    def at(u):
+        bars = box(300 - 250 * u, 250, 500 - 250 * u, 350), box(1150 - 150 * u, 250, 1350 - 150 * u, 350)
+        return combine([box(0, 0, 100, 300), bars[0], box(1000, 0, 1100, 300), bars[1]], PHANTOMS)
+
+    masters = {0.0: at(0.0), 1.0: at(1.0)}
+    corners, caps, breaks = pick_corners(masters, lambda t: 60)
+    assert 2 not in corners and 10 not in corners and breaks == [7 / 24, 0.75]
+    masters.update({t: at(t) for t in breaks})
+    corners, caps, _ = pick_corners(masters, lambda t: 60)
+    assert 2 in corners and 10 in corners
+    assert caps[7 / 24][2] == 60 and caps[7 / 24][10] == caps[0.75][2] == 0.0
+
+
+def test_an_added_master_moves_only_the_cuts_that_fade_there():
+    # 0 and 1 are the glyph's own masters and 0.5 was added for the cut of corner 0 to fade. The
+    # radius there (30) is above the straight line between 0 and 1 (20), but only the fading cut
+    # leaves that line; the other corners keep it.
+    masters = {t: box(0, 0, 100 + 100 * t, 300) for t in (0.0, 0.5, 1.0)}
+    caps = {t: dict.fromkeys(range(4), 100.0) for t in masters}
+    caps[0.5][0] = 5.0
+    out = round_masters(masters, [0, 1, 2, 3], lambda t: 30 if t == 0.5 else 20, caps, {0.0, 1.0})
+    assert out[0.5].points[:3] == [(5, 0), (0, 0), (0, 5)]
+    assert out[0.5].points[3:] == [((x + y) / 2, (p + q) / 2) for (x, p), (y, q) in zip(out[0.0].points[3:], out[1.0].points[3:])]
+
+
+def test_an_added_master_gets_deltas_only_where_it_leaves_the_line():
+    # 0.4 was added between the glyph's own masters 0 and 0.8 (held to 1), and only the first point
+    # leaves the straight line there: only it gets a delta, in a tuple that ends at 0 and 0.8.
+    a, b = box(0, 0, 100, 300).coords, box(0, 0, 200, 300).coords
+    mid = [((x + y) / 2, (p + q) / 2) for (x, p), (y, q) in zip(a, b)]
+    mid[0] = (-10, 0)
+    coords = {(t, r): c for r in (-1.0, 0.0, 1.0) for t, c in ((0.0, a), (0.4, mid), (0.8, b), (1.0, b))}
+    tvs = gvar_tuples(coords, [3], {0.0, 0.8, 1.0})
+    added = [tv for tv in tvs if tv.axes["wght"][1] == 0.4]
+    # Two tuples for the masters 0.8 and 1, one for 0.4, and none to undo it at 0.8.
+    assert [tv.axes for tv in added] == [{"wght": (0.0, 0.4, 0.8)}] and len(tvs) == 3
+    assert [d for d in added[0].coordinates if d and d != (0, 0)] == [(-10, 0)]

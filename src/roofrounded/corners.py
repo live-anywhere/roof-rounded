@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import functools
-import itertools
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 
 import numpy as np
 
@@ -44,6 +43,11 @@ _CURVE, _PART = np.linspace(0, 1, 33)[:, None], np.linspace(0, 1, 17)
 # weight (뗬 from 606 to 662; the shortest seen, 롄, 52 units), so exposure is checked this
 # many times across the weight range: every 25 units.
 BETWEEN = 24
+# A corner whose largest cut would touch other ink is cut only as far as it can go without; a cut
+# shorter than this at every master is not worth two points, so the corner stays sharp.
+MIN_CUT = 2.0
+# Halvings in the search for that shorter cut: to within 1/128 of the largest (1.4 units at 1000).
+CUT_STEPS = 7
 
 
 # A flattened contour as numpy arrays: its points, the next point of each, and its bounds.
@@ -135,12 +139,13 @@ class _Contour:
 
 def find_corners(
     o: Outline,
-    reach: float = 0.0,
+    reach: float | Mapping[int, float] = 0.0,
     sides: Sequence[int] | None = None,
     only: set[int] | None = None,
     flat: list[Poly | None] | None = None,
-) -> list[int]:
-    """Indices of on-curve points where the ink has a convex corner sharper than MIN_TURN.
+) -> dict[int, float]:
+    """On-curve points where the ink has a convex corner sharper than MIN_TURN, each with the
+    longest cut, up to ``reach``, that it can take.
 
     TrueType fills the right side of an outer contour, so a right turn is a convex corner;
     a glyph whose contours mostly run the other way (one mirrored before it was flattened)
@@ -150,17 +155,19 @@ def find_corners(
     Roof's Hangul and Han overlap one contour per stroke. A stroke's corner that sits on or
     inside another stroke is no corner of the filled glyph; cutting it would notch a straight
     edge (the left side of ㄷ) or open a join. So a corner counts only when there is no ink
-    just past it along either edge, and no other contour's ink just outside either edge as
-    far as a cut of ``reach`` can go: cutting there would bite into a join or part two
-    strokes that touch. ``only`` limits the search to those point indices; ``flat`` is the
-    outline flattened by ``_flat``, when the caller has it.
+    just past it along either edge. Its cut must stop short of other contours' ink just outside
+    either edge, where cutting would bite into a join or part two strokes that touch
+    (`_touches`): each corner maps to ``reach`` (per corner when it is a mapping), or to the
+    longest shorter cut that touches nothing, and a corner that cannot be cut at all is left
+    out. ``only`` limits the search to those point indices; ``flat`` is the outline flattened
+    by ``_flat``, when the caller has it.
     """
     boxed = _flat(o) if flat is None else flat
     polys = [b for b in boxed if b]
     if sides is None:
         side = 1 if sum(_area(b[0]) for b in polys) > 0 else -1
         sides = [side] * len(o.end_pts)
-    pts, out, start = o.points, [], 0
+    pts, out, start = o.points, {}, 0
     for c, end in enumerate(o.end_pts):
         n = end - start + 1
         contour = _Contour(pts[start : end + 1], [bool(f & flagOnCurve) for f in o.flags[start : end + 1]])
@@ -180,11 +187,28 @@ def find_corners(
             past_out = (x - PROBE_ALONG * bx - PROBE_IN * ax, y - PROBE_ALONG * by - PROBE_IN * ay)
             if _winding(*past_in, polys) or _winding(*past_out, polys):
                 continue
-            if reach and others and _touches(contour, k, (ax, ay), (bx, by), reach, others):
+            want = reach.get(start + k, 0.0) if isinstance(reach, Mapping) else reach
+            cut = _longest_cut(contour, k, (ax, ay), (bx, by), want, others) if want and others else want
+            if want and not cut:
                 continue
-            out.append(start + k)
+            out[start + k] = cut
         start = end + 1
     return out
+
+
+def _longest_cut(contour: _Contour, k: int, a: Point, b: Point, reach: float, others) -> float:
+    """``reach`` if the corner k can be cut that far without touching other ink (`_touches`);
+    otherwise the longest shorter cut that can, found by halving, or 0."""
+    if not _touches(contour, k, a, b, reach, others):
+        return reach
+    lo, hi = 0.0, min(reach, EDGE_SHARE * contour.edge_length(k, -1), EDGE_SHARE * contour.edge_length(k, 1))
+    for _ in range(CUT_STEPS):
+        mid = (lo + hi) / 2
+        if _touches(contour, k, a, b, mid, others):
+            hi = mid
+        else:
+            lo = mid
+    return lo
 
 
 def _crosses(p: Point, q: Point, a: np.ndarray, b: np.ndarray) -> bool:
@@ -318,10 +342,11 @@ def _signed(pts: np.ndarray, line: np.ndarray, out: float) -> np.ndarray:
     return np.where(side > 0, d[i, j], -d[i, j])
 
 
-def round_corners(o: Outline, corners: Sequence[int], radius: float) -> Outline:
+def round_corners(o: Outline, corners: Sequence[int], radius: float, caps: Mapping[int, float] | None = None) -> Outline:
     """Replace each corner point P with an on-curve point, P as the off-curve control, and
     another on-curve point, each ``r`` (in a straight line) along one edge from P. ``r`` is
-    ``radius`` or 45% of the shorter edge, so neighboring corners never cross.
+    ``radius``, at most the corner's cap in ``caps`` (where its cut must stop short of other
+    ink), and at most 45% of the shorter edge, so neighboring corners never cross.
 
     A curved edge is cut along the curve: its control point moves to that of the part that
     stays, so the rest of the curve keeps its shape. A curve end between two off-curve points
@@ -338,6 +363,8 @@ def round_corners(o: Outline, corners: Sequence[int], radius: float) -> Outline:
             if start + k not in todo:
                 continue
             r = min(radius, EDGE_SHARE * contour.edge_length(k, -1), EDGE_SHARE * contour.edge_length(k, 1))
+            if caps is not None:
+                r = min(r, caps[start + k])
             for step in (-1, 1):
                 cuts[(k, step)], t = _cut(contour, k, step, r)
                 if t is not None:
@@ -364,21 +391,50 @@ def round_corners(o: Outline, corners: Sequence[int], radius: float) -> Outline:
 
 
 def round_masters(
-    masters: Mapping[float, Outline], corners: Sequence[int], radius_at: Callable[[float], float]
+    masters: Mapping[float, Outline],
+    corners: Sequence[int],
+    radius_at: Callable[[float], float],
+    caps: Mapping[float, Mapping[int, float]] | None = None,
+    locs: Collection[float] | None = None,
 ) -> dict[float, Outline]:
-    """Round every master at ``corners`` (found on the default one), so all keep the same points.
+    """Round every master at ``corners`` (found on the default one), each cut no longer than its
+    cap at that master in ``caps``, so all keep the same points.
 
     Masters with the same points get the same result, so a held weight range (Pretendard's
     Han from 930 to 1000) stays held.
+
+    At a master outside ``locs`` (one that ``plan`` added for cuts to fade out), only the points
+    of cuts shorter there than on the straight line between the masters next to it in ``locs``
+    keep their place; every other point takes that line, so it needs no delta (``gvar_tuples``).
     """
     done: dict[tuple, Outline] = {}
     out = {}
     for t in sorted(masters):
         key = tuple((round(x, 3), round(y, 3)) for x, y in masters[t].coords)
         if key not in done:
-            done[key] = round_corners(masters[t], corners, radius_at(t))
+            done[key] = round_corners(masters[t], corners, radius_at(t), None if caps is None else caps[t])
         out[t] = done[key]
+    for t in out if locs is not None else ():
+        if t in locs:
+            continue
+        a, b = max(s for s in locs if s < t), min(s for s in locs if s > t)
+        u, o = (t - a) / (b - a), out[t]
+        line = round_corners(masters[t], corners, radius_at(t), {i: (1 - u) * caps[a][i] + u * caps[b][i] for i in corners})
+        coords = [
+            p if p != q else ((1 - u) * pa[0] + u * pb[0], (1 - u) * pa[1] + u * pb[1])
+            for p, q, pa, pb in zip(o.coords, line.coords, out[a].coords, out[b].coords)
+        ]
+        out[t] = Outline(coords, o.end_pts, o.flags)
     return out
+
+
+def caps_at(caps: Mapping[float, Mapping[int, float]], t: float) -> dict[int, float]:
+    """Each corner's cap at the weight ``t``, interpolated between the masters around it."""
+    locs = sorted(caps)
+    b = next((i for i, x in enumerate(locs) if x >= t), len(locs) - 1)
+    a = max(b - 1, 0)
+    u = 0.0 if locs[b] == locs[a] else min(max((t - locs[a]) / (locs[b] - locs[a]), 0.0), 1.0)
+    return {i: (1 - u) * c + u * caps[locs[b]][i] for i, c in caps[locs[a]].items()}
 
 
 class RoundSampler(WantedSampler):
@@ -399,6 +455,12 @@ def master_locations(tvs) -> list[float]:
     return sorted(locs)
 
 
+def own_masters(font: TTFont, name: str) -> list[float]:
+    """The weights where Roof Sans has a master for ``name`` or a glyph it draws."""
+    glyf, gvar = font["glyf"], font["gvar"].variations
+    return sorted({t for n in _tree(glyf, name) for t in master_locations(gvar.get(n, []))})
+
+
 def _neighbors(o: Outline, i: int) -> tuple[int, int]:
     start = 0
     for end in o.end_pts:
@@ -410,10 +472,11 @@ def _neighbors(o: Outline, i: int) -> tuple[int, int]:
 
 
 def _between(masters: Mapping[float, Outline], flats: Mapping[float, list[Poly | None]]):
-    """The outlines between neighboring masters (linear in between), at most 1/BETWEEN of the
-    weight range apart and at least 4 steps per interval, each with the heavier master's weight and
-    its flattening (each curve is cut into a fixed number of lines, so it is linear too). The
-    bounds of a contour are those of both masters together, which hold it all the way."""
+    """The outlines between neighboring masters a and b (linear in between), at most 1/BETWEEN of
+    the weight range apart and at least 4 steps per interval, each as (a, b, u, outline,
+    flattening) with u its share of the way from a to b (each curve is cut into a fixed number of
+    lines, so the flattening is linear too). The bounds of a contour are those of both masters
+    together, which hold it all the way."""
     locs = sorted(masters)
     for a, b in zip(locs, locs[1:]):
         lo, hi = masters[a], masters[b]
@@ -426,35 +489,67 @@ def _between(masters: Mapping[float, Outline], flats: Mapping[float, list[Poly |
             u = i / n
             coords = [(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u) for (x0, y0), (x1, y1) in zip(lo.coords, hi.coords)]
             flat = [None if m is None else (m[0] + m[1] * u, m[2] + m[3] * u, m[4]) for m in moves]
-            yield b, Outline(coords, lo.end_pts, lo.flags), flat
+            yield a, b, u, Outline(coords, lo.end_pts, lo.flags), flat
 
 
 def pick_corners(
     masters: Mapping[float, Outline],
-    reach_at: Callable[[float], float] | None = None,
+    reach_at: Callable[[float], float],
     sides: Sequence[int] | None = None,
-) -> list[int]:
-    """The convex corners exposed at every master and all along the way between them,
-    whose two edges stay at least a unit long at every master. A corner that runs into
-    another stroke at some weight would open that join; where an edge vanishes there is
-    nothing to round, and its collapsed fillets fold over by rounding error. ``reach_at``
-    gives the largest cut at each weight (see ``find_corners``)."""
-    reach_at = reach_at or (lambda t: 0.0)
+) -> tuple[list[int], dict[float, dict[int, float]], list[float]]:
+    """The convex corners to round, the longest cut each may take at each master, and the
+    weights between masters where a master would let a corner fade out before it runs into
+    another stroke.
+
+    At each master a corner may take the largest cut, ``reach_at``, or the longest shorter one
+    that touches no other ink (`find_corners`); where it is hidden, none. Between two masters
+    the font moves the cut points in straight lines, so where the cut in between would touch
+    other ink, or the corner runs into another stroke, the cuts at both masters shrink by the
+    same share until it fits (to nothing where the corner is hidden). A corner is rounded if it
+    keeps a cut of MIN_CUT at some master and its two edges stay at least a unit long at every
+    master: where an edge vanishes there is nothing to round, and its collapsed fillets fold
+    over by rounding error.
+
+    Where a corner meets another stroke between two masters, a master at the last weight
+    checked before the meeting (or the first after it) would let the cut shrink to nothing
+    there and keep its size at the master on the far side; each such corner names its own, and
+    the caller adds those masters and picks again."""
     flats = {t: _flat(o) for t, o in masters.items()}
     if sides is None:
         side = 1 if sum(_area(p[0]) for p in flats[0.0] if p) > 0 else -1
         sides = [side] * len(masters[0.0].end_pts)
-    exposed = None
-    for t, o, flat in itertools.chain(((t, o, flats[t]) for t, o in masters.items()), _between(masters, flats)):
-        exposed = set(find_corners(o, reach_at(t), sides, exposed, flat))
-        if not exposed:
-            break
+    first = {t: {i: c for i, c in find_corners(o, reach_at(t), sides, None, flats[t]).items() if c >= MIN_CUT} for t, o in masters.items()}
+    caps = {t: dict(c) for t, c in first.items()}
+    met: dict[tuple[float, float, int], list[float]] = {}
+    for a, b, u, o, flat in _between(masters, flats):
+        want = {i: (1 - u) * first[a].get(i, 0.0) + u * first[b].get(i, 0.0) for i in first[a].keys() | first[b].keys()}
+        got = find_corners(o, want, sides, set(want), flat)
+        for i, w in want.items():
+            g, line = got.get(i, 0.0), (1 - u) * caps[a].get(i, 0.0) + u * caps[b].get(i, 0.0)
+            if not g:
+                met.setdefault((a, b, i), []).append(u)
+            if line > g:
+                for t in (a, b):
+                    if i in caps[t]:
+                        caps[t][i] *= g / line
+    # Each corner gets its own master; one shared master per interval faded later corners out too
+    # soon (sharp at 700 in 134 of 465 dense glyphs, 82 with their own, for 6.7% more gvar data).
+    breaks = set()
+    for (a, b, i), us in met.items():
+        n = max(4, math.ceil((b - a) * BETWEEN))
+        steps = sorted(round(u * n) for u in us)
+        if first[a].get(i) and steps[0] > 1:
+            breaks.add(a + (b - a) * (steps[0] - 1) / n)
+        if first[b].get(i) and steps[-1] < n - 1:
+            breaks.add(a + (b - a) * (steps[-1] + 1) / n)
     pts = {t: o.points for t, o in masters.items()}
-    return [
+    corners = [
         i
-        for i in sorted(exposed)
-        if all(math.dist(p[i], p[j]) >= 1.0 for p in pts.values() for j in _neighbors(masters[0.0], i))
+        for i in sorted(set().union(*caps.values()))
+        if max(c.get(i, 0.0) for c in caps.values()) >= MIN_CUT
+        and all(math.dist(p[i], p[j]) >= 1.0 for p in pts.values() for j in _neighbors(masters[0.0], i))
     ]
+    return corners, {t: {i: caps[t].get(i, 0.0) for i in corners} for t in masters}, sorted(breaks)
 
 
 def radius_function(font: TTFont, roundness: float) -> Callable[[float], float]:
@@ -476,10 +571,9 @@ def _leaves(glyf, name: str) -> list[str]:
 
 
 def plan(font: TTFont, sampler: WantedSampler, name: str, reach_at: Callable[[float], float]):
-    """(weight masters, corners, per-contour sides) of a glyph drawn by itself; a composite is
-    decomposed, each part read by its own winding."""
-    glyf, gvar = font["glyf"], font["gvar"].variations
-    locs = sorted({t for n in _tree(glyf, name) for t in master_locations(gvar.get(n, []))})
+    """(weight masters, corners, per-contour sides, caps per master) of a glyph drawn by itself;
+    a composite is decomposed, each part read by its own winding."""
+    glyf, locs = font["glyf"], own_masters(font, name)
     masters = {t: sampler.outline_at(name, t) for t in locs}
     sides = None
     if glyf[name].isComposite():
@@ -488,7 +582,42 @@ def plan(font: TTFont, sampler: WantedSampler, name: str, reach_at: Callable[[fl
             count = glyf[leaf].numberOfContours
             sides += [1 if sum(_area(p) for p in flat[i : i + count]) > 0 else -1] * count
             i += count
-    return masters, pick_corners(masters, reach_at, sides), sides
+    corners, caps, breaks = pick_corners(masters, reach_at, sides)
+    if breaks:
+        masters = dict(sorted({**masters, **{t: sampler.outline_at(name, t) for t in breaks}}.items()))
+        corners, caps, _ = pick_corners(masters, reach_at, sides)
+        # A cut at an added master may be shorter than the straight line between the glyph's own
+        # masters gives it, never longer: then only the cuts that fade get deltas there.
+        for t in breaks:
+            a, b = max(s for s in locs if s < t), min(s for s in locs if s > t)
+            u = (t - a) / (b - a)
+            caps[t] = {i: min(c, (1 - u) * caps[a][i] + u * caps[b][i]) for i, c in caps[t].items()}
+    return masters, corners, sides, caps
+
+
+def gvar_tuples(coords: Mapping[tuple[float, float], list[Point]], end_pts: list[int], locs: Collection[float]) -> list[TupleVariation]:
+    """Tuples that reproduce ``coords`` on (wght, ROND). A weight master outside ``locs`` (one that
+    ``plan`` added) is stored as its offset from the straight line between its neighbors in
+    ``locs``, in a tuple that reaches only to the masters next to it, so only points that leave
+    that line get deltas there: VariationModel alone would give every point that moves a delta."""
+    tvs = tuples_from_grid({k: c for k, c in coords.items() if k[0] in locs}, end_pts, AXES)
+    base, knots = coords[(0.0, 0.0)], sorted({t for t, _ in coords})
+    for k, t in enumerate(knots):
+        if t in locs:
+            continue
+        a, b = max(s for s in locs if s < t), min(s for s in locs if s > t)
+        u, off = (t - a) / (b - a), {}
+        for r in {r for _, r in coords}:
+            off[0.0, r] = base
+            off[1.0, r] = [
+                (p[0] + x - (1 - u) * xa - u * xb, p[1] + y - (1 - u) * ya - u * yb)
+                for p, (x, y), (xa, ya), (xb, yb) in zip(base, coords[t, r], coords[a, r], coords[b, r])
+            ]
+        # Every tuple of this grid is at wght 1 (the offsets are nothing at 0); move it to t.
+        for tv in tuples_from_grid(off, end_pts, AXES):
+            tv.axes["wght"] = (knots[k - 1], t, knots[k + 1])
+            tvs.append(tv)
+    return tvs
 
 
 def round_font(font: TTFont) -> int:
@@ -507,17 +636,27 @@ def round_font(font: TTFont) -> int:
         if not glyf[name].isComposite() and glyf[name].numberOfContours > 0:
             plans[name] = plan(font, sampler, name, radii[1.0])
 
-    def drawn(name: str) -> tuple[list[int], int]:
-        """The corners a glyph is drawn with, as indices into its decomposed points, and how
-        many points it has; a composite that stays one draws its components' corners."""
+    def drawn(name: str) -> tuple[dict[int, tuple[Mapping, int]], int]:
+        """The corners a glyph is drawn with, as indices into its decomposed points, each with the
+        caps of the glyph that rounds it and its index there, and how many points it has; a
+        composite that stays one draws its components' corners."""
         if name in plans:
-            return plans[name][1], len(plans[name][0][0.0].points)
-        corners, count = [], 0
+            masters, corners, _, caps = plans[name]
+            return {i: (caps, i) for i in corners}, len(masters[0.0].points)
+        out, count = {}, 0
         for c in glyf[name].components if glyf[name].isComposite() else ():
-            cs, n = drawn(c.glyphName)
-            corners += [count + i for i in cs]
+            parts, n = drawn(c.glyphName)
+            out.update((count + i, v) for i, v in parts.items())
             count += n
-        return corners, count
+        return out, count
+
+    def fits(name: str, corners: list[int], caps: Mapping[float, Mapping[int, float]]) -> bool:
+        """Whether the composite's parts, rounded by themselves, cut the corners it has and no
+        farther than it allows (a part may cut up to POKE farther)."""
+        parts = drawn(name)[0]
+        return sorted(parts) == corners and all(
+            caps_at(c, t)[j] <= caps[t][i] + POKE for i, (c, j) in parts.items() for t in caps
+        )
 
     @functools.cache
     def depth(name: str) -> int:
@@ -526,11 +665,13 @@ def round_font(font: TTFont) -> int:
 
     # Components first, so a composite that only places a decomposed one stays a composite.
     for name in sorted((n for n in font.getGlyphOrder() if glyf[n].isComposite()), key=depth):
-        masters, corners, sides = plan(font, sampler, name, radii[1.0])
-        if corners != drawn(name)[0]:
-            plans[name] = masters, corners, sides
+        masters, corners, sides, caps = plan(font, sampler, name, radii[1.0])
+        if not fits(name, corners, caps):
+            plans[name] = masters, corners, sides, caps
+    # Roof Sans's own weight masters of each glyph, read before any gvar data is replaced.
+    locs = {name: own_masters(font, name) for name in plans}
     changed = 0
-    for name, (masters, corners, _) in plans.items():
+    for name, (masters, corners, _, caps) in plans.items():
         composite = glyf[name].isComposite()
         # A decomposed composite is written out even when it keeps every corner sharp.
         if not corners and not composite:
@@ -538,7 +679,7 @@ def round_font(font: TTFont) -> int:
         grid = {
             (t, r): o
             for r, radius_at in radii.items()
-            for t, o in round_masters(masters, corners, radius_at).items()
+            for t, o in round_masters(masters, corners, radius_at, caps, locs[name]).items()
         }
         coords = {k: list(o.coords) for k, o in grid.items()}
         # Only the stored default is rounded; the deltas round themselves, so the phantom
@@ -546,7 +687,7 @@ def round_font(font: TTFont) -> int:
         coords[(0.0, 0.0)] = [(otRound(x), otRound(y)) for x, y in coords[(0.0, 0.0)]]
         new = grid[(0.0, 0.0)]
         glyf[name] = Outline(coords[(0.0, 0.0)], new.end_pts, new.flags).to_glyph()
-        tvs = tuples_from_grid(coords, new.end_pts, AXES)
+        tvs = gvar_tuples(coords, new.end_pts, locs[name])
         if composite:
             # The advance keeps the composite's own tuples: on the union of its parts' masters
             # the deltas are rounded at extra masters, and advances in between move by a unit (Ơ).

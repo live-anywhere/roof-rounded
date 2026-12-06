@@ -18,7 +18,8 @@ from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphCoordinates, flagOverlap
 
 from roofsans.axis import PJ_PEAK
 from roofsans.measure import flattened_contours
-from roofrounded.corners import ROUNDNESS, RoundSampler, plan, radius_function, round_corners, round_masters
+from roofsans.outline import Outline
+from roofrounded.corners import MIN_CUT, ROUNDNESS, RoundSampler, caps_at, own_masters, plan, radius_function, round_corners, round_masters
 from roofsans.sampling import WantedSampler
 from roofsans.sanity import check_outline
 
@@ -177,6 +178,24 @@ def _corners(roof, sampler, name):
     return plan(roof, sampler, name, _reach(roof))[1]
 
 
+def _unfolded(o: Outline) -> Outline:
+    """``o`` without the points within a unit of the point kept before them. A cut that shrinks
+    to nothing between two masters passes through lengths under a unit, where its three points
+    on integer coordinates can fold over by a unit (`勲` at 700/50), which no renderer shows."""
+    coords, flags, end_pts, start = [], [], [], 0
+    for end in o.end_pts:
+        keep = [start]
+        for k in range(start + 1, end + 1):
+            (x, y), (kx, ky) = o.points[k], o.points[keep[-1]]
+            if max(abs(x - kx), abs(y - ky)) > 1:
+                keep.append(k)
+        coords += [o.points[k] for k in keep]
+        flags += [o.flags[k] for k in keep]
+        end_pts.append(len(coords) - 1)
+        start = end + 1
+    return Outline(coords + list(o.coords[-4:]), end_pts, flags)
+
+
 @pytest.mark.parametrize("t, rond", [(t, r) for t in (0.0, 0.5, PJ_PEAK, 1.0) for r in (0.0, 1.0)])
 def test_corners_are_rounded_and_outlines_stay_sane(rounded, roof, t, rond):
     """At ROND 50 and 100, each convex corner of a Roof Sans outline becomes three points and
@@ -192,15 +211,17 @@ def test_corners_are_rounded_and_outlines_stay_sane(rounded, roof, t, rond):
     for cp, name in _samples(rounded):
         source = old.outline_at(name, t)
         a, b = new.outline_at(name, t, rond).transformed(snap), source.transformed(snap)
-        masters, corners, _ = plan(roof, old, name, _reach(roof))
-        problems = check_outline(a, b)
+        masters, corners, _, caps = plan(roof, old, name, _reach(roof))
+        problems = check_outline(_unfolded(a), b)
         if len(a.points) != len(round_corners(source, corners, 0.0).points):
             problems.append(f"{len(a.points)} points for {len(b.points)} and {len(corners)} corners")
-        if corners and a.points == new.outline_at(name, t, -1.0).transformed(snap).points:
+        # A corner whose cut fades out toward a weight where it runs into another stroke does
+        # not move there.
+        if max(caps_at(caps, t).values(), default=0.0) >= MIN_CUT and a.points == new.outline_at(name, t, -1.0).transformed(snap).points:
             problems.append("not rounded")
         # At 400 and 1000 (masters of every glyph) each corner sits where the rounding put it
         # (a master held from 930 to 1000 keeps its 930 rounding).
-        want = round_masters(masters, corners, radius_at)[t].points if t in (0.0, 1.0) else []
+        want = round_masters(masters, corners, radius_at, caps)[t].points if t in (0.0, 1.0) else []
         if want and len(want) == len(a.points):
             far = max((math.dist(p, q) for p, q in zip(a.points, want)), default=0.0)
             if far > 2:
@@ -330,12 +351,50 @@ def test_rounding_keeps_strokes_apart_and_together(roof, rounded):
     font is not the reference here."""
     old, reach, bad = WantedSampler(roof), _reach(roof), []
     for cp, name in _samples(rounded):
-        masters, corners, _ = plan(roof, old, name, reach)
+        masters, corners, _, caps = plan(roof, old, name, reach)
+        drawn = round_masters(masters, corners, reach, caps, own_masters(roof, name)) if corners else {}
         for t, o in masters.items() if corners else ():
-            a, b = _path(o), _path(round_corners(o, corners, reach(t)))
+            a, b = _path(o), _path(drawn[t])
             box = _box(a)
             if _topology(a, box) != _topology(b, box):
                 bad.append((f"U+{cp:04X} {chr(cp)}", name, round(400 + 600 * t)))
+    assert not bad, bad
+
+
+# Corners once kept sharp at every weight because their largest cut would touch another stroke
+# at some weight (the stem tops of n m r u by the arch, the apex of A and ㅅ and the feet of v,
+# where two strokes overlap, the legs of 圆 below its bottom bar) or because they run into
+# another stroke at heavy weights (the right foot of ㅈ beside ㅏ, 句); 2026-12-05.
+CUT_SHORT = "nmruAvwM서스圆자장차句"
+
+
+def _sharp_corners(path: skia.Path, o) -> list[tuple[int, int]]:
+    """On-curve points of ``o`` where the filled ``path`` has a convex corner sharper than about
+    32 degrees: ink covers less than 41% of a circle of 2.5 units around the point."""
+    ring = [(2.5 * math.cos(a), 2.5 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 144, endpoint=False)]
+    out = []
+    for (x, y), f in zip(o.points, o.flags):
+        if f & 1:
+            cover = sum(path.contains(x + dx, y + dy) for dx, dy in ring) / len(ring)
+            if 0 < cover < 0.41:
+                out.append((round(x), round(y)))
+    return out
+
+
+def test_corners_near_other_strokes_are_cut_short(rounded, roof):
+    """At 400, 700 and 1000 by ROND 50 and 100, drawn from the built font, glyphs where a corner's
+    largest cut would touch another stroke, or where a corner runs into one at heavy weights,
+    have no sharp convex corner left, while Roof Sans has some: the cut stops short of the other
+    stroke, or shrinks to nothing on the way to the weight where they meet."""
+    new, old, cmap, bad = RoundSampler(rounded), WantedSampler(roof), rounded.getBestCmap(), []
+    for ch in CUT_SHORT:
+        name = cmap[ord(ch)]
+        for t in (0.0, 0.5, 1.0):
+            assert _sharp_corners(_path(old.outline_at(name, t)), old.outline_at(name, t)), (ch, t)
+            for rond in (0.0, 1.0):
+                o = new.outline_at(name, t, rond)
+                if sharp := _sharp_corners(_path(o), o):
+                    bad.append((ch, round(400 + 600 * t), round(50 + 50 * rond), sharp))
     assert not bad, bad
 
 

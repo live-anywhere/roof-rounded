@@ -153,7 +153,8 @@ def _codepoints():
     han = list(range(0x4E00, 0x9FFF, 211))
     latin = [*range(0x21, 0x7F), *range(0xC0, 0x100, 5), 0x0131, 0x0142, 0x01CE, 0x1E47, 0x00BD, 0x2074, 0x2084, 0x20A9]
     other = [*range(0x3041, 0x3097, 3), *range(0x30A1, 0x30FB, 3), 0x2460, 0x2469, 0x203B, 0x2605, 0x2192, 0x21D2,
-             0x3008, 0x300C, 0x3131, 0x3163, 0x0394, 0x03A9, 0x03BB, 0x0416, 0x0436, 0x0263, 0x33CF, 0xFF11, 0xFF21, 0xFF41]
+             0x3008, 0x300C, 0x3131, 0x3163, 0x0394, 0x03A9, 0x03BB, 0x0416, 0x0436, 0x0263, 0x33CF, 0xFF11, 0xFF21, 0xFF41,
+             0x02F6, 0x00DF]
     return hangul + han + latin + other + [ord(c) for c in TOPOLOGY + "".join(t for t, _, _ in BETWEEN_MASTERS)]
 
 
@@ -414,13 +415,15 @@ def test_the_font_keeps_strokes_apart_and_together(rounded_path, roof_path, roun
     assert not bad, bad
 
 
-@pytest.mark.parametrize("wght, rond, by", ((400, 50, 2), (1000, 50, 2), (1000, 100, 2), (625, 75, 12), (930, 90, 12)))
+@pytest.mark.parametrize("wght, rond, by", ((400, 50, 2), (1000, 50, 2), (1000, 100, 2), (625, 75, 4), (930, 90, 4)))
 def test_rounding_adds_no_ink(rounded_path, roof_path, rounded, wght, rond, by):
     """Drawn whole from the built font (composites assembled), no sampled glyph has ink more than
     2 units outside Roof Sans's at the weight masters: a cut curve keeps its shape. (Moving only
     the end of a curve bulged 3 and ν by 5 units and pushed 好 and 佛 into a neighboring stroke.)
-    Between masters the cut points interpolate in straight lines while the edges they sit on
-    turn, so a stroke that turns a lot (き from 400 to 930) can stick out by up to 12 units."""
+    Between masters the cut points move in straight lines while the edges they sit on turn (き
+    from 400 to 930) or their cut grows from nothing (˶ from 850 to 1000); they stuck out by up
+    to 12 units until the build added a master halfway wherever a cut end would sit more than 2
+    units outside (`corners.MAX_STICK`)."""
     new, old, cmap, bad = _skia(rounded_path, wght, rond), _skia(roof_path, wght), rounded.getBestCmap(), []
     for cp in sorted(set(_codepoints()) & set(cmap)):
         gid = rounded.getGlyphID(cmap[cp])

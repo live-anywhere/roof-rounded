@@ -5,7 +5,7 @@ import math
 from fontTools.ttLib.tables._g_l_y_f import flagOverlapSimple
 
 from roofsans.outline import Outline, combine
-from roofrounded.corners import MIN_CUT, _quad, find_corners, gvar_tuples, pick_corners, round_corners, round_masters
+from roofrounded.corners import MIN_CUT, _drifts, _quad, find_corners, gvar_tuples, pick_corners, round_corners, round_masters
 
 PHANTOMS = [(0, 0), (500, 0), (0, 0), (0, 0)]
 
@@ -252,3 +252,30 @@ def test_an_added_master_gets_deltas_only_where_it_leaves_the_line():
     # Two tuples for the masters 0.8 and 1, one for 0.4, and none to undo it at 0.8.
     assert [tv.axes for tv in added] == [{"wght": (0.0, 0.4, 0.8)}] and len(tvs) == 3
     assert [d for d in added[0].coordinates if d and d != (0, 0)] == [(-10, 0)]
+
+
+def turning(foot: float) -> Outline:
+    # A box whose right edge turns about its top-right corner (index 2) to meet the base at foot.
+    return Outline([(0, 0), (0, 300), (300, 300), (foot, 0)] + PHANTOMS, [3], [1] * 4)
+
+
+def test_a_cut_that_grows_along_a_turning_edge_outside_the_ink_gets_a_master_halfway():
+    # The corner's cut grows from nothing to 135 while its right edge turns out, from a foot at
+    # 200 to one at 300. Moved in a straight line, the cut end on that edge sits 12 units outside
+    # it halfway, so a master goes there; turning in, the end stays inside the ink and none does.
+    caps = {0.0: {2: 0.0}, 1.0: {2: 150.0}}
+    for feet, added in (((200, 300), [0.5]), ((300, 200), [])):
+        masters = {0.0: turning(feet[0]), 1.0: turning(feet[1])}
+        rounded = round_masters(masters, [2], lambda t: 150, caps, {0.0, 1.0})
+        assert _drifts(masters, rounded, [2], caps, lambda t: 150) == added
+
+
+def test_an_added_master_keeps_a_cut_end_that_the_line_would_put_outside_the_ink():
+    # At the master added halfway the cut is as long as the straight line gives it, but the end on
+    # the turning edge keeps its place on that edge; the end on the top edge takes the line.
+    masters = {0.0: turning(200), 0.5: turning(250), 1.0: turning(300)}
+    caps = {0.0: {2: 0.0}, 0.5: {2: 75.0}, 1.0: {2: 150.0}}
+    out = round_masters(masters, [2], lambda t: 150, caps, {0.0, 1.0})
+    (x, y), (fx, fy) = out[0.5].points[4], (250, 0)
+    assert abs((x - 300) * (fy - 300) - (y - 300) * (fx - 300)) / math.dist((300, 300), (fx, fy)) < 1e-9
+    assert out[0.5].points[2] == ((out[0.0].points[2][0] + out[1.0].points[2][0]) / 2, 300)

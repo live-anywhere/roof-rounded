@@ -48,6 +48,13 @@ BETWEEN = 24
 MIN_CUT = 2.0
 # Halvings in the search for that shorter cut: to within 1/128 of the largest (1.4 units at 1000).
 CUT_STEPS = 7
+# Between two weight masters the font moves every point in a straight line, but the end of a cut
+# that grows from nothing, or of one along an edge that turns, bends away from that line (U+02F6
+# sticks out of Roof Sans by 10 units between 850 and 1000). Where the line puts a cut end more
+# than this far outside the sharp outline, `plan` adds a master halfway, at most DRIFT_ROUNDS
+# times over.
+MAX_STICK = 2.0
+DRIFT_ROUNDS = 3
 
 
 # A flattened contour as numpy arrays: its points, the next point of each, and its bounds.
@@ -403,9 +410,10 @@ def round_masters(
     Masters with the same points get the same result, so a held weight range (Pretendard's
     Han from 930 to 1000) stays held.
 
-    At a master outside ``locs`` (one that ``plan`` added for cuts to fade out), only the points
-    of cuts shorter there than on the straight line between the masters next to it in ``locs``
-    keep their place; every other point takes that line, so it needs no delta (``gvar_tuples``).
+    At a master outside ``locs`` (one that ``plan`` added), only the points of cuts shorter there
+    than on the straight line between the masters next to it in ``locs``, and the cut ends that
+    line would put more than MAX_STICK outside the sharp outline (`_stray`), keep their place;
+    every other point takes that line, so it needs no delta (``gvar_tuples``).
     """
     done: dict[tuple, Outline] = {}
     out = {}
@@ -420,10 +428,9 @@ def round_masters(
         a, b = max(s for s in locs if s < t), min(s for s in locs if s > t)
         u, o = (t - a) / (b - a), out[t]
         line = round_corners(masters[t], corners, radius_at(t), {i: (1 - u) * caps[a][i] + u * caps[b][i] for i in corners})
-        coords = [
-            p if p != q else ((1 - u) * pa[0] + u * pb[0], (1 - u) * pa[1] + u * pb[1])
-            for p, q, pa, pb in zip(o.coords, line.coords, out[a].coords, out[b].coords)
-        ]
+        ruled = [((1 - u) * pa[0] + u * pb[0], (1 - u) * pa[1] + u * pb[1]) for pa, pb in zip(out[a].coords, out[b].coords)]
+        keep = _stray(o, ruled, masters[t])
+        coords = [p if p != q or i in keep else m for i, (p, q, m) in enumerate(zip(o.coords, line.coords, ruled))]
         out[t] = Outline(coords, o.end_pts, o.flags)
     return out
 
@@ -570,6 +577,37 @@ def _leaves(glyf, name: str) -> list[str]:
     return [n for n in _tree(glyf, name) if not glyf[n].isComposite() and glyf[n].numberOfContours > 0]
 
 
+def _drifts(
+    masters: Mapping[float, Outline],
+    rounded: Mapping[float, Outline],
+    corners: Sequence[int],
+    caps: Mapping[float, Mapping[int, float]],
+    radius_at: Callable[[float], float],
+) -> list[float]:
+    """The middle of each interval between masters where the font, moving the ``rounded`` points
+    in straight lines, puts a cut end more than MAX_STICK outside the sharp outline."""
+    locs, out = sorted(masters), []
+    for a, b in zip(locs, locs[1:]):
+        t = (a + b) / 2
+        src = Outline([_mid(p, q) for p, q in zip(masters[a].coords, masters[b].coords)], masters[a].end_pts, masters[a].flags)
+        want = round_corners(src, corners, radius_at(t), caps_at(caps, t))
+        if _stray(want, [_mid(q, r) for q, r in zip(rounded[a].coords, rounded[b].coords)], src):
+            out.append(t)
+    return out
+
+
+def _stray(rounded: Outline, line: Sequence[Point], sharp: Outline) -> set[int]:
+    """The on-curve points of ``rounded`` that, moved to ``line``, sit more than MAX_STICK outside
+    the ink of ``sharp``."""
+    far = [i for i, (p, m, f) in enumerate(zip(rounded.coords, line, rounded.flags)) if f & flagOnCurve and math.dist(p, m) > MAX_STICK]
+    polys = [b for b in _flat(sharp) if b] if far else []
+    return {
+        i
+        for i in far
+        if not _winding(*line[i], polys) and min(float(_nearest(np.array([line[i]]), p, e)[1].min()) for p, e, _ in polys) > MAX_STICK
+    }
+
+
 def plan(font: TTFont, sampler: WantedSampler, name: str, reach_at: Callable[[float], float]):
     """(weight masters, corners, per-contour sides, caps per master) of a glyph drawn by itself;
     a composite is decomposed, each part read by its own winding."""
@@ -592,6 +630,13 @@ def plan(font: TTFont, sampler: WantedSampler, name: str, reach_at: Callable[[fl
             a, b = max(s for s in locs if s < t), min(s for s in locs if s > t)
             u = (t - a) / (b - a)
             caps[t] = {i: min(c, (1 - u) * caps[a][i] + u * caps[b][i]) for i, c in caps[t].items()}
+    # Where the straight line strays from the rounding, a master halfway with the cuts on that line.
+    for _ in range(DRIFT_ROUNDS if corners else 0):
+        more = _drifts(masters, round_masters(masters, corners, reach_at, caps, locs), corners, caps, reach_at)
+        if not more:
+            break
+        caps.update({t: caps_at(caps, t) for t in more})
+        masters = dict(sorted({**masters, **{t: sampler.outline_at(name, t) for t in more}}.items()))
     return masters, corners, sides, caps
 
 
